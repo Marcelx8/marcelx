@@ -4,6 +4,15 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 
+class Lemniscate extends THREE.Curve<THREE.Vector3> {
+  constructor(private a = 3.2) { super(); }
+  getPoint(t: number, target = new THREE.Vector3()) {
+    const u = t * Math.PI * 2;
+    const s = Math.sin(u), c = Math.cos(u);
+    return target.set(this.a * s, this.a * s * c * 0.85, Math.sin(u * 2) * 0.45);
+  }
+}
+
 const DEFAULTS = {
   accent1: '#8b5cf6',
   accent2: '#ec4899',
@@ -31,6 +40,8 @@ export function initScene(canvas: HTMLCanvasElement, heroEl: HTMLElement): () =>
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.setClearColor(0x000000, 0);
 
+  const disposables: { dispose(): void }[] = [];
+
   const scene = new THREE.Scene();
   scene.fog = new THREE.FogExp2(0x04060d, 0.03);
 
@@ -38,14 +49,6 @@ export function initScene(canvas: HTMLCanvasElement, heroEl: HTMLElement): () =>
   camera.position.set(0, 0, 11);
 
   // ---- Lemniscate curve ----
-  class Lemniscate extends THREE.Curve<THREE.Vector3> {
-    constructor(private a = 3.2) { super(); }
-    getPoint(t: number, target = new THREE.Vector3()) {
-      const u = t * Math.PI * 2;
-      const s = Math.sin(u), c = Math.cos(u);
-      return target.set(this.a * s, this.a * s * c * 0.85, Math.sin(u * 2) * 0.45);
-    }
-  }
   const curve = new Lemniscate(3.2);
   const CURVE_SAMPLES = 500;
 
@@ -56,11 +59,17 @@ export function initScene(canvas: HTMLCanvasElement, heroEl: HTMLElement): () =>
   function buildWireframe() {
     const g = new THREE.Group();
     const tubeGeom = new THREE.TubeGeometry(curve as any, CURVE_SAMPLES, 0.06, 16, true);
-    g.add(new THREE.Mesh(tubeGeom, new THREE.MeshBasicMaterial({ color: 0x0a1a2a, transparent: true, opacity: 0.9 })));
+    disposables.push(tubeGeom);
+    const wireMat = new THREE.MeshBasicMaterial({ color: 0x0a1a2a, transparent: true, opacity: 0.9 });
+    disposables.push(wireMat);
+    g.add(new THREE.Mesh(tubeGeom, wireMat));
     const coreGeom = new THREE.TubeGeometry(curve as any, CURVE_SAMPLES, 0.03, 12, true);
+    disposables.push(coreGeom);
     const colors = new Float32Array(coreGeom.attributes.position.count * 3);
     coreGeom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    g.add(new THREE.Mesh(coreGeom, new THREE.MeshBasicMaterial({ vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false })));
+    const coreMat = new THREE.MeshBasicMaterial({ vertexColors: true, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false });
+    disposables.push(coreMat);
+    g.add(new THREE.Mesh(coreGeom, coreMat));
     g.userData = { coreGeom, tubularSegments: CURVE_SAMPLES, radialSegments: 12 };
     return g;
   }
@@ -68,9 +77,12 @@ export function initScene(canvas: HTMLCanvasElement, heroEl: HTMLElement): () =>
   function buildTube() {
     const g = new THREE.Group();
     const tubeGeom = new THREE.TubeGeometry(curve as any, CURVE_SAMPLES, 0.13, 20, true);
+    disposables.push(tubeGeom);
     const colors = new Float32Array(tubeGeom.attributes.position.count * 3);
     tubeGeom.setAttribute('color', new THREE.BufferAttribute(colors, 3));
-    g.add(new THREE.Mesh(tubeGeom, new THREE.MeshStandardMaterial({ color: 0x0b1222, metalness: 0.7, roughness: 0.25, emissive: 0xffffff, emissiveIntensity: 1.0, vertexColors: true })));
+    const tubeMat = new THREE.MeshStandardMaterial({ color: 0x0b1222, metalness: 0.7, roughness: 0.25, emissive: 0xffffff, emissiveIntensity: 1.0, vertexColors: true });
+    disposables.push(tubeMat);
+    g.add(new THREE.Mesh(tubeGeom, tubeMat));
     g.userData = { coreGeom: tubeGeom, tubularSegments: CURVE_SAMPLES, radialSegments: 20 };
     return g;
   }
@@ -93,10 +105,13 @@ export function initScene(canvas: HTMLCanvasElement, heroEl: HTMLElement): () =>
       pos[i * 3] = tmp.x + off.x; pos[i * 3 + 1] = tmp.y + off.y; pos[i * 3 + 2] = tmp.z + off.z;
     }
     const geom = new THREE.BufferGeometry();
+    disposables.push(geom);
     geom.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geom.setAttribute('color', new THREE.BufferAttribute(col, 3));
     geom.setAttribute('aT', new THREE.BufferAttribute(aParam, 1));
-    g.add(new THREE.Points(geom, new THREE.PointsMaterial({ size: 0.05, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true })));
+    const partMat = new THREE.PointsMaterial({ size: 0.05, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
+    disposables.push(partMat);
+    g.add(new THREE.Points(geom, partMat));
     g.userData = { geom, count: COUNT };
     return g;
   }
@@ -116,19 +131,26 @@ export function initScene(canvas: HTMLCanvasElement, heroEl: HTMLElement): () =>
 
   // ---- Orb ----
   const orbMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-  const orb = new THREE.Mesh(new THREE.SphereGeometry(0.14, 20, 20), orbMat);
+  disposables.push(orbMat);
+  const orbGeom = new THREE.SphereGeometry(0.14, 20, 20);
+  disposables.push(orbGeom);
+  const orb = new THREE.Mesh(orbGeom, orbMat);
   world.add(orb);
 
   function makeHaloTexture() {
     const s = 128, c = document.createElement('canvas'); c.width = c.height = s;
-    const ctx = c.getContext('2d')!;
+    const ctx = c.getContext('2d');
+    if (!ctx) throw new Error('Failed to obtain 2D canvas context');
     const g = ctx.createRadialGradient(s/2, s/2, 0, s/2, s/2, s/2);
     g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.2, 'rgba(255,255,255,0.6)');
     g.addColorStop(0.5, 'rgba(139,92,246,0.25)'); g.addColorStop(1, 'rgba(139,92,246,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, s, s);
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; return tex;
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    disposables.push(tex);
+    return tex;
   }
   const haloMat = new THREE.SpriteMaterial({ map: makeHaloTexture(), color: 0xffffff, blending: THREE.AdditiveBlending, depthWrite: false, transparent: true });
+  disposables.push(haloMat);
   const halo = new THREE.Sprite(haloMat); halo.scale.setScalar(2.2); world.add(halo);
   const pointLight = new THREE.PointLight(0xffffff, 8, 6, 2); world.add(pointLight);
   scene.add(new THREE.AmbientLight(0x1a2238, 0.4));
@@ -235,16 +257,24 @@ export function initScene(canvas: HTMLCanvasElement, heroEl: HTMLElement): () =>
 
   function makeIconTexture(key: string) {
     const S = 256, c = document.createElement('canvas'); c.width = c.height = S;
-    const ctx = c.getContext('2d')!; drawIcon(ctx, key, S);
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4; return tex;
+    const ctx = c.getContext('2d');
+    if (!ctx) throw new Error('Failed to obtain 2D canvas context');
+    drawIcon(ctx, key, S);
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+    disposables.push(tex);
+    return tex;
   }
 
   function makeLabelTexture(label: string) {
     const W = 256, H = 64, c = document.createElement('canvas'); c.width = W; c.height = H;
-    const ctx = c.getContext('2d')!; ctx.clearRect(0, 0, W, H);
+    const ctx = c.getContext('2d');
+    if (!ctx) throw new Error('Failed to obtain 2D canvas context');
+    ctx.clearRect(0, 0, W, H);
     ctx.font = '600 28px "JetBrains Mono", monospace'; ctx.fillStyle = '#ffffff';
     ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(label, W/2, H/2);
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; return tex;
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    disposables.push(tex);
+    return tex;
   }
 
   interface IconNode {
@@ -270,7 +300,8 @@ export function initScene(canvas: HTMLCanvasElement, heroEl: HTMLElement): () =>
     g.position.copy(basePos);
 
     const ringCanvas = document.createElement('canvas'); ringCanvas.width = ringCanvas.height = 128;
-    const rctx = ringCanvas.getContext('2d')!;
+    const rctx = ringCanvas.getContext('2d');
+    if (!rctx) throw new Error('Failed to obtain 2D canvas context');
     rctx.strokeStyle = '#ffffff'; rctx.lineWidth = 4;
     rctx.beginPath(); rctx.arc(64, 64, 56, 0, Math.PI*2); rctx.stroke();
     rctx.lineWidth = 2;
@@ -279,16 +310,21 @@ export function initScene(canvas: HTMLCanvasElement, heroEl: HTMLElement): () =>
       rctx.beginPath(); rctx.moveTo(64 + Math.cos(a)*60, 64 + Math.sin(a)*60); rctx.lineTo(64 + Math.cos(a)*64, 64 + Math.sin(a)*64); rctx.stroke();
     }
     const ringTex = new THREE.CanvasTexture(ringCanvas); ringTex.colorSpace = THREE.SRGBColorSpace;
+    disposables.push(ringTex);
     const ringMat = new THREE.SpriteMaterial({ map: ringTex, transparent: true, depthWrite: false, color: 0x334b78 });
+    disposables.push(ringMat);
     const ring = new THREE.Sprite(ringMat); ring.scale.setScalar(0.75); g.add(ring);
 
     const iconMat = new THREE.SpriteMaterial({ map: makeIconTexture(ic.key), transparent: true, depthWrite: false, color: 0x2a3a60 });
+    disposables.push(iconMat);
     const iconSprite = new THREE.Sprite(iconMat); iconSprite.scale.setScalar(0.45); g.add(iconSprite);
 
     const labelMat = new THREE.SpriteMaterial({ map: makeLabelTexture(ic.label), transparent: true, depthWrite: false, color: 0x2a3a60 });
+    disposables.push(labelMat);
     const labelSprite = new THREE.Sprite(labelMat); labelSprite.scale.set(1.1, 0.28, 1); labelSprite.position.y = -0.55; g.add(labelSprite);
 
     const glowMat = new THREE.SpriteMaterial({ map: haloMat.map, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, color: 0x8b5cf6, opacity: 0 });
+    disposables.push(glowMat);
     const glow = new THREE.Sprite(glowMat); glow.scale.setScalar(1.4); g.add(glow);
 
     world.add(g);
@@ -309,6 +345,7 @@ export function initScene(canvas: HTMLCanvasElement, heroEl: HTMLElement): () =>
       siz[i] = Math.random() < 0.03 ? 0.18 : 0.06 + Math.random() * 0.05;
     }
     const geom = new THREE.BufferGeometry();
+    disposables.push(geom);
     geom.setAttribute('position', new THREE.BufferAttribute(pos, 3));
     geom.setAttribute('color', new THREE.BufferAttribute(col, 3));
     geom.setAttribute('aSize', new THREE.BufferAttribute(siz, 1));
@@ -317,6 +354,7 @@ export function initScene(canvas: HTMLCanvasElement, heroEl: HTMLElement): () =>
       fragmentShader: `varying vec3 vCol; void main() { vec2 uv=gl_PointCoord-0.5; float d=length(uv); float a=smoothstep(0.5,0.0,d); gl_FragColor=vec4(vCol,a); }`,
       vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     });
+    disposables.push(mat);
     return new THREE.Points(geom, mat);
   }
   let stars = buildStars(state.stars); scene.add(stars);
@@ -324,7 +362,8 @@ export function initScene(canvas: HTMLCanvasElement, heroEl: HTMLElement): () =>
   // Nebula
   const nebulaTex = (() => {
     const S = 512, c = document.createElement('canvas'); c.width = c.height = S;
-    const ctx = c.getContext('2d')!;
+    const ctx = c.getContext('2d');
+    if (!ctx) throw new Error('Failed to obtain 2D canvas context');
     const img = ctx.createImageData(S, S);
     for (let i = 0; i < S*S; i++) {
       const v = Math.random() * 255 * 0.15;
@@ -340,9 +379,15 @@ export function initScene(canvas: HTMLCanvasElement, heroEl: HTMLElement): () =>
     mkBlob(S*0.3, S*0.4, S*0.35, 'rgba(139,92,246,0.4)');
     mkBlob(S*0.7, S*0.6, S*0.4, 'rgba(0,229,255,0.3)');
     mkBlob(S*0.5, S*0.5, S*0.5, 'rgba(20,30,80,0.5)');
-    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; return tex;
+    const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace;
+    disposables.push(tex);
+    return tex;
   })();
-  const nebula = new THREE.Mesh(new THREE.PlaneGeometry(80, 50), new THREE.MeshBasicMaterial({ map: nebulaTex, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending }));
+  const nebulaGeom = new THREE.PlaneGeometry(80, 50);
+  disposables.push(nebulaGeom);
+  const nebulaMat = new THREE.MeshBasicMaterial({ map: nebulaTex, transparent: true, opacity: 0.4, depthWrite: false, blending: THREE.AdditiveBlending });
+  disposables.push(nebulaMat);
+  const nebula = new THREE.Mesh(nebulaGeom, nebulaMat);
   nebula.position.z = -15; scene.add(nebula);
 
   // ---- Post-processing ----
@@ -369,7 +414,7 @@ export function initScene(canvas: HTMLCanvasElement, heroEl: HTMLElement): () =>
     const rect = heroEl.getBoundingClientRect();
     if (e.clientY > rect.bottom) return;
     mouse.tx = ((e.clientX / window.innerWidth) - 0.5) * 2;
-    mouse.ty = ((e.clientY / window.innerHeight) - 0.5) * 2;
+    mouse.ty = ((e.clientY / heroEl.clientHeight) - 0.5) * 2;
   }
   window.addEventListener('pointermove', onPointerMove);
 
@@ -479,6 +524,7 @@ export function initScene(canvas: HTMLCanvasElement, heroEl: HTMLElement): () =>
     cancelAnimationFrame(animId);
     window.removeEventListener('resize', resize);
     window.removeEventListener('pointermove', onPointerMove);
+    for (const d of disposables) d.dispose();
     renderer.dispose();
     composer.dispose();
   };
