@@ -29,4 +29,4 @@ export const DirectionalLight = noop;
 export const PointLight = noop;
 export const AdditiveBlending = 2;
 export const SRGBColorSpace = 'srgb';
-export class Curve { getPoint() { return new Vector3(); } getTangent() { return new Vector3(); } }
+export class Curve { getPoint() { return {}; } getTangent() { return {}; } }
