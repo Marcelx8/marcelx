@@ -11,7 +11,7 @@ export interface Project {
   yr: string;
 }
 
-export const SKILLS: Skill[] = [
+export const SKILLS: readonly Skill[] = [
   { name: 'Next.js',       cat: 'Frontend' },
   { name: 'React',         cat: 'Frontend' },
   { name: 'TypeScript',    cat: 'Language' },
@@ -26,7 +26,7 @@ export const SKILLS: Skill[] = [
   { name: 'AI Gen',        cat: 'Image · Voice · Video' },
 ];
 
-export const PROJECTS: Project[] = [
+export const PROJECTS: readonly Project[] = [
   { idx: '01', ttl: 'Orbital',      tag: 'Blockchain dApp',     stack: 'Next · TS · Solidity',      yr: '2025' },
   { idx: '02', ttl: 'Lumen Studio', tag: 'AI generative tool',  stack: 'Next · Python · Diffusion',  yr: '2025' },
   { idx: '03', ttl: 'Project 08',   tag: '3D brand microsite',  stack: 'Three.js · Blender · GLSL',  yr: '2024' },
