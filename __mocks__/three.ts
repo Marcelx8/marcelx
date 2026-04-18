@@ -1,0 +1,32 @@
+// Stub Three.js so Jest never tries to load WebGL
+const noop = () => ({});
+const stub: any = new Proxy({}, { get: () => stub });
+export default stub;
+export const WebGLRenderer = noop;
+export const Scene = noop;
+export const PerspectiveCamera = noop;
+export const Group = noop;
+export const Color = noop;
+export const Vector3 = noop;
+export const Mesh = noop;
+export const Points = noop;
+export const Sprite = noop;
+export const SpriteMaterial = noop;
+export const SphereGeometry = noop;
+export const TubeGeometry = noop;
+export const BufferGeometry = noop;
+export const PlaneGeometry = noop;
+export const MeshBasicMaterial = noop;
+export const MeshStandardMaterial = noop;
+export const PointsMaterial = noop;
+export const ShaderMaterial = noop;
+export const BufferAttribute = noop;
+export const CanvasTexture = noop;
+export const FogExp2 = noop;
+export const Clock = noop;
+export const AmbientLight = noop;
+export const DirectionalLight = noop;
+export const PointLight = noop;
+export const AdditiveBlending = 2;
+export const SRGBColorSpace = 'srgb';
+export class Curve { getPoint() { return new Vector3(); } getTangent() { return new Vector3(); } }
