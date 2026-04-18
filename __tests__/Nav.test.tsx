@@ -4,7 +4,7 @@ import Nav from '@/components/Nav/Nav';
 describe('Nav', () => {
   it('renders the brand name', () => {
     render(<Nav />);
-    expect(screen.getByText(/Marcel/)).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /Marcel/i })).toBeInTheDocument();
   });
 
   it('renders all four nav links', () => {
